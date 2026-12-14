@@ -1,6 +1,6 @@
 # Stav
 
-Sběr běží. Poslední heartbeat: **2026-12-07 08:03 UTC**.
+Sběr běží. Poslední heartbeat: **2026-12-14 13:58 UTC**.
 
 Tenhle soubor existuje z jednoho technického důvodu: GitHub
 vypne naplánovaná workflow ve veřejném repozitáři po 60 dnech
