@@ -43,10 +43,12 @@ def world(tmp_path):
 
 
 def compact(work, tmp_path, **env):
+    """As the workflow runs it: from inside the checkout, DATA_ROOT unset."""
+    environ = {k: v for k, v in os.environ.items() if k != "DATA_ROOT"}
     return subprocess.run(
         ["bash", str(SCRIPT), BRANCH, "2027-01-02"], capture_output=True, text=True,
-        env={**os.environ, "DATA_ROOT": str(work), "GH": str(tmp_path / "gh"),
-             "BUNDLE_DIR": str(tmp_path), **env})
+        cwd=str(work),
+        env={**environ, "GH": str(tmp_path / "gh"), "BUNDLE_DIR": str(tmp_path), **env})
 
 
 def test_the_data_stays_and_the_history_becomes_one_commit(world):
@@ -68,6 +70,8 @@ def test_the_data_stays_and_the_history_becomes_one_commit(world):
     subprocess.run(["git", "clone", "-q", str(tmp / "prague-reality-history-2027-01-02.bundle"),
                     str(restored)], check=True)
     assert git(restored, "rev-list", "--count", old_tip) == "5"
+    assert git(restored, "tag", "-l") == "backup-2026-W40", "the bundle keeps the tags"
+    assert git(restored, "rev-parse", "--abbrev-ref", "HEAD") == BRANCH, "and checks out the branch"
     # Published with the old tip as target, before anything was replaced.
     log = (tmp / "gh.log").read_text()
     assert f"--target {old_tip}" in log
@@ -129,3 +133,73 @@ def test_a_bundle_too_large_to_publish_stops_before_anything_changes(world):
     assert result.returncode != 0 and "too large" in result.stderr
     assert git(remote, "rev-parse", BRANCH) == tip
     assert not (tmp / "gh.log").exists()
+
+
+def _archive(contacts: bool) -> bytes:
+    import gzip
+    import json
+    result = {"hash_id": 1, "premise": {"id": 5}}
+    if contacts:
+        result["user"] = {"user_name": "Jan Novak", "user_email": "jan@example.cz"}
+    return gzip.compress(json.dumps({"pages": [{"response": {"result": result}}]}).encode(),
+                         mtime=0)
+
+
+def _blobs_with(repo, needle: bytes) -> int:
+    import gzip
+    found = 0
+    for line in git(repo, "rev-list", "--objects", "--all").splitlines():
+        oid = line.split()[0]
+        if git(repo, "cat-file", "-t", oid) != "blob":
+            continue
+        body = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid],
+                              capture_output=True, check=True).stdout
+        if body[:2] == b"\x1f\x8b":
+            body = gzip.decompress(body)
+        found += needle in body
+    return found
+
+
+@pytest.mark.parametrize("tip_cleaned", [True, False])
+def test_the_bundled_history_holds_no_contacts(world, tip_cleaned):
+    """Decided 2026-12-21: the history kept after compaction must not hold
+    the contacts the raw archive used to keep. With the checkout's files
+    cleaned beforehand (as they were that day) the new root is the tip's
+    exact tree; if a contact were still in the tip, the new root holds the
+    cleaned file instead."""
+    remote, work, tmp = world
+    raw = work / "data" / "raw" / "sreality" / "2026-09-17"
+    raw.mkdir(parents=True)
+    (raw / "detail-10.json.gz").write_bytes(_archive(contacts=True))
+    git(work, "add", "-A")
+    git(work, "commit", "-qm", "run with a contact")
+    if tip_cleaned:
+        (raw / "detail-10.json.gz").write_bytes(_archive(contacts=False))
+        git(work, "add", "-A")
+        git(work, "commit", "-qm", "contacts removed")
+    git(work, "push", "-q", "origin", BRANCH)
+    assert _blobs_with(remote, b"jan@example.cz") == 1
+    before_tree = git(remote, "rev-parse", f"{BRANCH}^{{tree}}")
+    commits = int(git(remote, "rev-list", "--count", BRANCH))
+
+    result = compact(work, tmp)
+    assert result.returncode == 0, result.stderr
+
+    restored = tmp / "restored"
+    subprocess.run(["git", "clone", "-q", str(tmp / "prague-reality-history-2027-01-02.bundle"),
+                    str(restored)], check=True)
+    assert git(restored, "rev-list", "--count", f"origin/{BRANCH}") == str(commits)
+    assert git(restored, "log", "--format=%s", f"origin/{BRANCH}").splitlines()[-1] == "run 0"
+    assert _blobs_with(restored, b"jan@example.cz") == 0
+    assert git(restored, "log", "-1", "--format=%s", "backup-2026-W40") == "run 2"
+    assert _blobs_with(restored, b'"premise"') >= 1, "the rest of the archive stays"
+    # The branch on GitHub: one commit, no contact in it.
+    assert git(remote, "rev-list", "--count", BRANCH) == "1"
+    new_tree = git(remote, "rev-parse", f"{BRANCH}^{{tree}}")
+    assert (new_tree == before_tree) == tip_cleaned
+    show = subprocess.run(["git", "-C", str(remote), "show",
+                           f"{BRANCH}:data/raw/sreality/2026-09-17/detail-10.json.gz"],
+                          capture_output=True, check=True).stdout
+    import gzip
+    assert b"jan@example.cz" not in gzip.decompress(show)
+    assert git(remote, "show", f"{BRANCH}:data.csv") == git(work, "show", "HEAD:data.csv")

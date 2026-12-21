@@ -235,6 +235,36 @@ def test_image_galleries_are_stripped_from_the_archive(tmp_path):
     assert response["locality"]["gps_lat"] == 50.0
 
 
+def test_contacts_are_stripped_from_the_archive(tmp_path):
+    """The shape of a real sreality detail (values invented): the broker in
+    "user", a private seller in "rus", the broker's number in the search
+    results. None of it is archived; the agency in "premise" is, because
+    prodejce and rk_id are read from it."""
+    payload = {"pages": [
+        {"kind": "detail", "source_id": "1", "response": {"result": {
+            "advert_name": "Prodej bytu 2+kk",
+            "user": {"user_name": "Jan Novák", "user_email": "jan@example.cz",
+                     "user_phones": [{"phone": "+420600000000"}], "user_id": 7},
+            "rus": {"name": "Eva", "surname": "Malá", "email": "eva@example.cz", "phones": []},
+            "premise": {"id": 71342, "name": "Realitní kancelář", "company": {"company_ic": 1}},
+        }}},
+        {"kind": "index", "response": {"results": [{"hash_id": 2, "user_id": 298487,
+                                                    "premise": {"seo_name": "rk"}}]}},
+    ]}
+    path = storage.write_raw_archive("sreality", datetime(2026, 12, 21, 9, tzinfo=timezone.utc),
+                                     payload, raw_dir=tmp_path, kind="detail")
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        text = f.read()
+    for needle in ("Novák", "jan@example.cz", "+420600000000", "Malá", "eva@example.cz",
+                   "298487", '"user"', '"rus"', '"user_id"'):
+        assert needle not in text
+    archived = json.loads(text)
+    result = archived["pages"][0]["response"]["result"]
+    assert result["premise"]["id"] == 71342
+    assert result["advert_name"] == "Prodej bytu 2+kk"
+    assert archived["pages"][1]["response"]["results"][0]["hash_id"] == 2
+
+
 def test_descriptions_are_written_as_one_line_each(tmp_path):
     """A row per line is what makes a diff of an hourly-rewritten file
     readable: 2 682 listings should be 2 683 lines, not 23 848."""

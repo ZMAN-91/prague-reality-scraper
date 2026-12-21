@@ -38,7 +38,9 @@ permissions:
 jobs:
   compact:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The history is rewritten without contacts before it is bundled (since
+    # 2026-12-21): ~3 min for 1200 commits on a laptop, so 60 leaves room.
+    timeout-minutes: 60
     steps:
       - name: Checkout the dataset, with its whole history
         uses: actions/checkout@v5

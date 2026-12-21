@@ -125,18 +125,48 @@ def _atomic_write_text(path: Path, text: str) -> None:
 # decided it does not want. Everything else is kept verbatim.
 BULK_IMAGE_KEYS = ("advert_images", "advert_images_all", "publicImages", "galleries", "videos")
 
+# Keys that hold the people behind an advert. sreality's detail payload
+# carries the broker as "user" (name, e-mail, phones, photo) and a private
+# seller as "rus" (name, surname, e-mail, phones); its search results carry
+# the broker's account number as "user_id". The project never collects
+# contacts - nothing reads these, and the agency the project does use is in
+# "premise", which stays - but the archive kept them verbatim from the start
+# until 2026-12-21: 1128 brokers and 126 private sellers. They are dropped
+# before writing, and tools/scrub_contacts.py removes them from what was
+# already written and from the history the quarterly compaction bundles.
+# bezrealitky and iDNES payloads were checked the same day and carry no
+# contact of a person.
+CONTACT_KEYS = ("user", "rus", "user_id")
 
-def strip_bulk(payload):
-    """Recursively drop image-gallery keys from a payload before archiving."""
+ARCHIVE_DROPPED_KEYS = BULK_IMAGE_KEYS + CONTACT_KEYS
+
+
+def strip_keys(payload, keys):
+    """Recursively drop `keys` from every dict in a JSON-like payload."""
     if isinstance(payload, dict):
         return {
-            key: strip_bulk(value)
+            key: strip_keys(value, keys)
             for key, value in payload.items()
-            if key not in BULK_IMAGE_KEYS
+            if key not in keys
         }
     if isinstance(payload, list):
-        return [strip_bulk(item) for item in payload]
+        return [strip_keys(item, keys) for item in payload]
     return payload
+
+
+def has_keys(payload, keys) -> bool:
+    """Whether any dict anywhere in a JSON-like payload has one of `keys`."""
+    if isinstance(payload, dict):
+        return any(key in keys for key in payload) or any(
+            has_keys(value, keys) for value in payload.values())
+    if isinstance(payload, list):
+        return any(has_keys(item, keys) for item in payload)
+    return False
+
+
+def strip_bulk(payload):
+    """Drop image galleries and contacts from a payload before archiving."""
+    return strip_keys(payload, ARCHIVE_DROPPED_KEYS)
 
 
 def write_raw_archive(

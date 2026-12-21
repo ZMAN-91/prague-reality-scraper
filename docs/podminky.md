@@ -21,7 +21,19 @@ podmínky o sbírání dat nemluví vůbec.** Detaily a přesné citace níže.
 | Pauza mezi požadavky | 1–2 s | 1–2 s |
 | User-Agent | pravdivý, jmenuje projekt i účel; nepředstírá prohlížeč | totéž |
 | Frekvence | sledovaná oblast každé 3 hodiny (do 5. 10. 2026 každou hodinu), celá Praha jednou denně | totéž |
-| Co neděláme | fotky, kontakty, přihlašování, obcházení captchy, paralelní stahování | totéž |
+| Co neděláme | fotky, kontakty (viz oprava níže), přihlašování, obcházení captchy, paralelní stahování | totéž |
+
+**Oprava 21. 12. 2026 — kontakty.** Tvrzení „žádné kontakty“ do 21. 12. 2026
+neplatilo pro archiv syrových odpovědí (`data/raw/`). Detail inzerátu ze
+sreality nese makléře (`user`: jméno, e-mail, telefony, fotka), u soukromého
+prodejce jeho jméno, příjmení a e-mail (`rus`) a výpis číslo účtu makléře
+(`user_id`). Archiv je ukládal doslovně: 1 128 makléřů a 126 soukromých
+prodejců. Nic je nečetlo a byly jen v soukromém datovém repu, nikdy ve
+veřejném repu s kódem ani v týdenních zálohách. Od 21. 12. se před zápisem
+zahazují (`CONTACT_KEYS` v `common/storage.py`), uložené soubory jsou
+vyčištěné a historii, kterou si čtvrtletní komprese ponechává jako zálohu,
+komprese před zabalením přepíše bez nich (`tools/scrub_contacts.py`).
+Bezrealitky ani iDNES kontakt na osobu neukládají (ověřeno týž den).
 
 Pro srovnání: kdyby stejných ~12 500 pražských inzerátů chtěl jednou projít
 člověk ve webovém rozhraní (20 inzerátů na stránku), je to zhruba **625 načtení
@@ -204,29 +216,45 @@ neopakují ve svých podmínkách.
 
 ---
 
-## 4. Věc, která je proti tvému vlastnímu zadání
+## 3a. reality.idnes.cz
 
-Řekl jsi: *„Nemám v plánu data přeprodat nebo jinak šířit. Je to čistě pro
-soukromé účely.“* Jenže scraper commituje `data/` do **veřejného** GitHub
-repozitáře. Každý běh publikuje popisy, adresy, GPS a cenovou historii
-tisíců cizích inzerátů na veřejnou adresu, kterou umí najít i vyhledávač.
+*(Doplněno 21. 12. 2026; iDNES se sbírá od září a v původní verzi tohoto
+dokumentu chyběl.)*
 
-To už není soukromé užití — to je šíření. A je to zároveň ta jediná část celé
-téhle situace, která se dá opravit jedním kliknutím, bez ztráty dat a bez
-kompromisu na funkčnosti:
+* **robots.txt** (`docs/robots/reality.idnes.cz.robots.txt`) začíná
+  `User-agent: * / Allow: /`. Zakazuje jen některé kombinace vyhledávacích
+  filtrů, řazení a formulářů. Výpisy po stránkách a detaily inzerátů, které
+  scraper čte, povolené jsou, a žádný override tu není.
+* **Obchodní podmínky** (`reality.idnes.cz.terms-1.1.pdf`, VOP MAFRA pro
+  inzerci, verze 1. 2. 2026) jsou smlouva s inzerenty. O vytěžování ani
+  automatizovaném přístupu nemluví; slovo „automatické“ se tam týká jen
+  dobíjení kreditu.
+* **Patička webu**: *„Jakékoliv užití obsahu včetně převzetí, šíření či
+  dalšího zpřístupňování textů a fotografií je bez souhlasu MAFRA a.s.
+  zakázáno.“* Míří na texty a fotky. Fotky nebereme; popisy (`og:description`)
+  ano, a proto je nikdy nezveřejňovat.
 
-* **repozitář přepnout na private** — GitHub Actions i cron fungují dál stejně;
-* nebo přestat commitovat `data/` a držet dataset jinde (Actions artifacts,
-  vlastní privátní repo).
+| Úroveň | Stav |
+|---|---|
+| robots.txt | ✅ povoluje cestu, kterou bereme |
+| podmínky | ➖ o vytěžování mlčí; patička si vyhrazuje texty a fotky |
+| zákon (právo pořizovatele databáze) | ⚠️ platí jako u ostatních |
 
-Kdyby sis měl z tohohle dokumentu odnést jednu jedinou věc, tak tuhle. Ze všech
-bodů výše je tohle ten s nejlepším poměrem „dopad / námaha“.
+---
+
+## 4. Soukromé, ne šířené — vyřešeno 16. 9. 2026
+
+Původní verze upozorňovala, že scraper commituje `data/` do veřejného
+repozitáře, a to by bylo šíření, ne soukromé užití. Od 16. 9. 2026 je kód ve
+veřejném repu a data jen v soukromém datovém repu (commit 331e274). Data ani
+statistiky z nich do veřejného repa nepatří. Platí to i pro reporty a
+interaktivní grafy: ty jsou v soukromém repu a v soukromém Artifactu.
 
 ---
 
 ## 5. Čím se dá rizikovost snížit (seřazeno podle účinku)
 
-1. **Repozitář na private.** Odstraňuje šíření. Nula nákladů. Viz výše.
+1. **Data jen v soukromém repu.** Hotovo 16. 9. 2026, viz výše.
 2. **Omezit sreality jen na sledované čtvrti.** Místo celé Prahy sbírat jen
    Hostivař / Horní Měcholupy / Záběhlice / Zahradní Město / Spořilov a okolí.
    Z „podstatné části databáze“ se stane malý výřez a z 33 požadavků asi 8.
@@ -242,16 +270,40 @@ bodů výše je tohle ten s nejlepším poměrem „dopad / námaha“.
 
 ## 6. Shrnutí jednou tabulkou
 
-| | sreality.cz | bezrealitky.cz |
-|---|---|---|
-| robots.txt | zakazuje úplně všechno všem kromě 18 vyhledávačů | povoluje cestu, kterou používáme |
-| podmínky | zakazují scrapování a vytěžování jmenovitě | o tom nic neříkají |
-| komu podmínky patří | inzerentům (nás nutně nezavazují smluvně) | uživatelům s účtem a inzerentům |
-| zákonná ochrana databáze | platí | platí |
-| náš footprint | 33 požadavků / sken, 1–2 s pauzy, pravdivý UA | sitemapa + 1 stránka na nový inzerát |
-| **celkově** | **vědomě proti jejich vůli** | **šedá zóna, přístup povolený** |
+| | sreality.cz | bezrealitky.cz | reality.idnes.cz |
+|---|---|---|---|
+| robots.txt | zakazuje úplně všechno všem kromě 18 vyhledávačů | povoluje cestu, kterou používáme | povoluje cestu, kterou používáme |
+| podmínky | zakazují scrapování a vytěžování jmenovitě | o tom nic neříkají | o vytěžování nic; patička si vyhrazuje texty a fotky |
+| komu podmínky patří | inzerentům (nás nutně nezavazují smluvně) | uživatelům s účtem a inzerentům | inzerentům |
+| zákonná ochrana databáze | platí | platí | platí |
+| náš footprint | 33 požadavků / sken, 1–2 s pauzy, pravdivý UA | sitemapa + 1 stránka na nový inzerát | stránky výpisu + detail nového inzerátu |
+| **celkově** | **vědomě proti jejich vůli** | **šedá zóna, přístup povolený** | **šedá zóna, přístup povolený** |
 
 Zdroje pro všechno výše jsou v `docs/robots/`. Stáhl je
 `tools/probe_sources.py` přes workflow `.github/workflows/probe.yml`, doslovně
 a s časovým razítkem, takže se dá ověřit, že jsem si nic nedomyslel — a když
 portál podmínky změní, ukáže se to jako diff.
+
+---
+
+## 7. Co by se dalo zveřejnit (rozbor 21. 12. 2026)
+
+Opět ne právní rada. Krátce:
+
+* **Souhrnné statistiky** (mediány Kč/m² podle čtvrti a dispozice, velikost
+  nabídky, nové a zmizelé, podíl zlevněných, doba na trhu) — nízké riziko.
+  Statistika není převzatá část databáze, holá fakta nejsou autorské dílo a
+  dostatečně velké skupiny nejsou osobní údaje. Soudní dvůr EU (C‑762/19
+  *CV-Online Latvia*, 2021) navíc váže zásah do práva k databázi na to, zda
+  poškozuje investici provozovatele. Podmínky: v každé buňce aspoň 10–20
+  inzerátů, zaokrouhlit, raději měsíčně se zpožděním, zdroje sloučené.
+* **Nic po jednotlivých inzerátech** — adresy, GPS, cenové historie, odkazy.
+  To už je přebírání databáze, u soukromých prodejců s adresou osobní údaje
+  (vlastníka dohledá katastr) a konkurence portálům.
+* **Nikdy** popisy, fotky a kontakty.
+* Výjimka pro vytěžování textů a dat (§ 39c autorského zákona, čl. 4 směrnice
+  2019/790) kryje analýzu, ne zveřejnění převzatého obsahu. U sreality ji
+  vylučuje jejich výslovný zákaz.
+* Doptat se: před zveřejněním čehokoli ze sreality nejlépe Seznamu
+  (`info@sreality.cz`); advokáta pro IT/duševní vlastnictví, pokud by šlo o víc
+  než souhrny nebo o peníze.
