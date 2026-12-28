@@ -307,8 +307,15 @@ def test_the_series_does_not_get_quadratically_slower():
             best = min(best, time.perf_counter() - started)
         return best
 
-    small = seconds(4_000)
-    large = seconds(8_000)
+    # Small sizes on purpose. Above a few thousand episodes the medians'
+    # sort (n log n) and the CPU cache add their own growth: on 2026-12-28
+    # 4000 -> 8000 measured 2.6-3.1x on an idle machine with nothing
+    # quadratic in the code (a bare statistics.median over random floats
+    # grows 2.6x from 3000 to 6000), so the 3x bound sat on the noise and
+    # could fail a scrape's test step. 1500 -> 3000 measures 1.9x; a return
+    # to quadratic is still 4x.
+    small = seconds(1_500)
+    large = seconds(3_000)
     assert large < small * 3.0, (
         f"twice the episodes took {large / max(small, 1e-6):.1f}x the time - "
         "the day loop is scanning everything again"

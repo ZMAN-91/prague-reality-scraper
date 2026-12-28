@@ -16,7 +16,7 @@ import json
 import os
 import re
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -461,7 +461,7 @@ def write_run_log(entry: dict, logs_dir: Path = LOGS_DIR) -> Path:
     log-format parser, while still being readable with `cat`.
     """
     logs_dir.mkdir(parents=True, exist_ok=True)
-    fetched_at = entry.get("started_at", datetime.utcnow().isoformat())
+    fetched_at = entry.get("started_at", datetime.now(timezone.utc).replace(tzinfo=None).isoformat())
     day = fetched_at[:10]
     path = logs_dir / f"{day}.jsonl"
     with open(path, "a", encoding="utf-8") as f:
